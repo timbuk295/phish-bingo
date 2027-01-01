@@ -6,3 +6,4 @@
 .env*
 !.env.example
 /.netlify/
+.DS_Store
