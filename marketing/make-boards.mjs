@@ -19,7 +19,10 @@ const DEEP = process.argv[4] === "deep";
 const SHOW = "Madison Square Garden · Dec 31, 2026";
 
 // Songs already played tonight. Add to this list and re-run to refresh the boards.
-const PLAYED = ["Punch You in the Eye", "Back on the Train", "Theme from the Bottom"];
+const PLAYED = [
+  "Punch You in the Eye", "Back on the Train", "Theme from the Bottom", "NICU",
+  "My Friend, My Friend", "Evolve", "Monsters", "Possum",
+];
 
 // Played last night (12/30), so unlikely tonight.
 const LAST_SHOW = [
