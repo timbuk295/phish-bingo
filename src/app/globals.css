@@ -16,10 +16,7 @@
   --donut-pattern: radial-gradient(circle at 50% 50%, transparent 0 8px, var(--ring-color) 9px 13px, transparent 14px);
   --ring-color: #dc496b45;
   color: var(--ink);
-  background-color: var(--navy);
-  background-image: var(--donut-pattern), var(--donut-pattern), linear-gradient(155deg, var(--stage-blue), var(--navy) 65%);
-  background-size: 76px 76px, 76px 76px, 100% 100%;
-  background-position: 0 0, 38px 38px, 0 0;
+  background-color: #17153a;
   min-height: 100%;
   font-family: system-ui, sans-serif;
 }
@@ -405,4 +402,8 @@ button:disabled {
   margin-inline-start: 0.65rem;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+body {
+  margin: 0;
 }

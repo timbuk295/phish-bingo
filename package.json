@@ -17,7 +17,10 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
-    "bootstrap:session": "node scripts/bootstrap-dev-session.cjs"
+    "bootstrap:session": "node scripts/bootstrap-dev-session.cjs",
+    "songs": "node scripts/build-songs.mjs",
+    "game:seed": "node scripts/seed-game.mjs",
+    "live:setup": "sh scripts/setup-live.sh"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",

@@ -1,5 +1,7 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // The second target is for Netlify.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -36,13 +38,71 @@ model BingoCard {
 }
 
 model BingoSquare {
-  cardId    String
-  position  Int
-  songId    String
+  cardId   String
+  position Int
+  songId   String
 
   card BingoCard @relation(fields: [cardId], references: [id], onDelete: Cascade)
 
   @@id([cardId, position])
   @@unique([cardId, songId])
   @@map("bingo_squares")
+}
+
+model Game {
+  id           String    @id @default(cuid())
+  showId       String    @unique
+  showDate     String
+  venue        String
+  city         String
+  lockAt       DateTime  @db.Timestamptz(3)
+  setLabel     String?
+  setStartedAt DateTime? @db.Timestamptz(3)
+  version      Int       @default(1)
+
+  players Player[]
+  plays   Play[]
+
+  @@map("games")
+}
+
+model Player {
+  id          String   @id @default(cuid())
+  gameId      String
+  nickname    String
+  nicknameKey String
+  email       String
+  tokenHash   String   @unique
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  game    Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  squares PlayerSquare[]
+
+  @@unique([gameId, nicknameKey])
+  @@map("players")
+}
+
+model PlayerSquare {
+  playerId String
+  position Int
+  songId   Int
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, position])
+  @@unique([playerId, songId])
+  @@map("player_squares")
+}
+
+model Play {
+  id        Int      @id @default(autoincrement())
+  gameId    String
+  songId    Int
+  setLabel  String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, songId])
+  @@map("plays")
 }
