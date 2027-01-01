@@ -37,6 +37,16 @@ function Board({ songs, plays, onPick }: { songs: number[]; plays: number[]; onP
   );
 }
 
+function CloseToBingo({ score }: { score: ReturnType<typeof scoreBoard> }) {
+  if (score.toGo < 1 || score.toGo > 2) return null;
+  return (
+    <div className={styles.close}>
+      <strong>{score.toGo === 1 ? 'One song' : 'Two songs'} from Bingo{score.needs.length > 1 && `, ${score.needs.length} ways to get there`}</strong>
+      <ul>{score.needs.map((line) => <li key={line.join()}>{line.map(titleOf).join(' + ')}</li>)}</ul>
+    </div>
+  );
+}
+
 function Join({ onJoined }: { onJoined: (state: GameState) => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -218,9 +228,10 @@ export function Game({ initial }: { initial: GameState | null }) {
             {unsaved ? `Saving ${plural(unsaved, 'change')}…`
               : !locked ? 'Tap any song to change it.'
                 : me.score.bingos ? `Bingo! ${plural(me.score.hits, 'song')}, ${plural(me.score.bingos, 'line')}.`
-                  : `${plural(me.score.hits, 'song')}. Your closest line needs ${me.score.toGo} more.`}
+                  : `${plural(me.score.hits, 'song')}. ${me.score.toGo} to fastest bingo.`}
           </p>
-          <p className={styles.note}>⚠️ Unlikely: played earlier this run. 💥 Bust-out: not played in 75 or more shows.</p>
+          <CloseToBingo score={me.score} />
+          <p className={styles.note}>⚠️ Unlikely, 200 points: played earlier this run. 💥 Bust-out, 300 points: not played in 75 or more shows.</p>
           {message && <p role="alert" className={styles.error}>{message}</p>}
         </section>
       )}
@@ -235,10 +246,11 @@ export function Game({ initial }: { initial: GameState | null }) {
               <details>
                 <summary>
                   <span className={styles.name}>{player.name}{player.id === state.me && ' (you)'}</span>
-                  <span className={styles.detail}>{player.score.bingos ? 'Bingo' : `${player.score.toGo} to go`}</span>
+                  <span className={styles.detail}>{player.score.bingos ? 'Bingo' : `${player.score.toGo} to fastest bingo`}</span>
                   <strong>{player.score.points.toLocaleString('en-US')}</strong>
                 </summary>
                 <Board songs={player.songs} plays={plays} />
+                <CloseToBingo score={player.score} />
               </details>
             </li>
           ))}
@@ -253,7 +265,7 @@ export function Game({ initial }: { initial: GameState | null }) {
             <li key={play.id}>{play.set && play.set !== state.plays[index - 1]?.set && <b>{play.set}</b>}{titleOf(play.id)}</li>
           ))}
         </ol>
-        <p className={styles.note}>100 points per song. 1,000 for your first Bingo, 500 for each one after that. The center square is free.</p>
+        <p className={styles.note}>100 points per song, 200 for an unlikely one, 300 for a bust-out. 1,000 for your first Bingo, 500 for each one after that. The center square is free.</p>
       </section>
 
       <footer className={styles.note}>

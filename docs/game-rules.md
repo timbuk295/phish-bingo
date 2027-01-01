@@ -80,6 +80,8 @@ Each rule is adopted by team vote.
 | **RULE-7** | Teases | Whether a tease counts, and how much |
 | **RULE-8** | Pre-populated boards | On or off |
 | **RULE-9** | Blank squares | See BOARD-6 |
+| **RULE-10** | Two versions of one song | Count as the same song, or as different songs. Applies to Axilla and Axilla (Part II), and to The Curtain and The Curtain With. If Axilla's two parts count as different and both are played at one show, a large bonus applies |
+| **RULE-11** | Nipple triple | Extra points if Punch You in the Eye, Fee, and The Sloth are all played at the same show, which is extremely rare |
 
 ### Instant-win free square
 

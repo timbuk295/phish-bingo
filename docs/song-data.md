@@ -45,6 +45,8 @@ Some songs are strongly linked:
 - **ASSOC-1** Mike's Song is almost always followed by Weekapaugh Groove.
 - **ASSOC-2** Tweezer is linked to Tweezer Reprise, but the reprise is more likely to come at a later show than Weekapaugh Groove is.
 - **ASSOC-3** Teams decide how associated songs may be used on a board. See [game-rules.md](game-rules.md), RULE-6.
+- **ASSOC-4** Axilla and Axilla (Part II) are two versions of one song and are unlikely to be played at the same show. Teams decide whether they count as the same song or as different songs. See [game-rules.md](game-rules.md), RULE-10.
+- **ASSOC-5** The Curtain and The Curtain With are two versions of one song and would never both be played at the same show. The same team choice applies (RULE-10).
 
 ## Likelihood engine
 

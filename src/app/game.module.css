@@ -26,6 +26,8 @@
 .shell .center { background: var(--gold); font-weight: 900; }
 .shell .played { background: linear-gradient(to top right, transparent calc(50% - 2px), #d0182b calc(50% - 1px), #d0182b calc(50% + 1px), transparent calc(50% + 2px)), linear-gradient(to bottom right, transparent calc(50% - 2px), #d0182b calc(50% - 1px), #d0182b calc(50% + 1px), transparent calc(50% + 2px)), #cfc8e6; }
 .shell .winning { box-shadow: inset 0 0 0 3px #35c9a5; }
+.close { margin-top: 0.75rem; padding: 0.7rem 0.9rem; border-radius: 0.6rem; background: #35c9a5; color: var(--night); }
+.close ul { margin: 0.3rem 0 0; padding-left: 1.1rem; }
 .scores, .setlist, .results { margin: 0; padding: 0; list-style: none; }
 .scores li { border-bottom: 1px solid #4a4685; }
 .scores summary { display: flex; align-items: center; gap: 0.75rem; min-height: 2.9rem; cursor: pointer; }

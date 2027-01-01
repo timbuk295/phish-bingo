@@ -11,6 +11,8 @@ See [README.md](README.md) for the glossary. When an item is decided, move it in
 5. **Library updates.** Should they be pushed while the app is open? (NET-3)
 6. **Prototype.** Build on it or start over?
 7. **Bust-outs.** How long an absence qualifies, and how many extra points is it worth? Do the points apply globally, or only as a team rule? (LIKE-4, SCORE-5)
+8. **Axilla bonus.** How many points is it worth if both parts are played at one show, and does a player need both on their board? (RULE-10)
+9. **Nipple triple.** How many points is it worth, and does a player need all three songs on their board? (RULE-11)
 
 ## Found while writing
 

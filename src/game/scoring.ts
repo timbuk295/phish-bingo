@@ -1,8 +1,16 @@
 import { bingoLines, freePosition, songPositions } from '../app/card-positions';
+import { songById } from './client';
 
-export const songPoints = 100;
-export const firstBingoPoints = 1000;
-export const extraBingoPoints = 500;
+const songPoints = 100;
+const unlikelyPoints = 200;
+const bustoutPoints = 300;
+const firstBingoPoints = 1000;
+const extraBingoPoints = 500;
+
+export function pointsFor(id: number) {
+  const song = songById.get(id);
+  return song?.bustout ? bustoutPoints : song?.unlikely ? unlikelyPoints : songPoints;
+}
 
 // `plays` must be in the order the songs were played.
 export function scoreBoard(songs: number[], plays: number[]) {
@@ -15,12 +23,16 @@ export function scoreBoard(songs: number[], plays: number[]) {
 
   const missing = bingoLines.map((line) => line.filter((position) => !playedAt.has(position)).length);
   const wins = bingoLines.filter((_, index) => missing[index] === 0);
-  const hits = playedAt.size - 1;
+  const hits = songs.filter((id) => order.has(id));
+  const toGo = Math.min(...missing);
   return {
-    hits,
+    hits: hits.length,
     bingos: wins.length,
-    toGo: Math.min(...missing),
-    points: hits * songPoints + (wins.length ? firstBingoPoints + (wins.length - 1) * extraBingoPoints : 0),
+    toGo,
+    // The songs still needed on each line that is closest to a Bingo.
+    needs: toGo === 0 ? [] : bingoLines.filter((_, index) => missing[index] === toGo).map((line) => line
+      .filter((position) => !playedAt.has(position)).map((position) => songs[songPositions.indexOf(position)])),
+    points: hits.reduce((sum, id) => sum + pointsFor(id), 0) + (wins.length ? firstBingoPoints + (wins.length - 1) * extraBingoPoints : 0),
     bingoAt: wins.length ? Math.min(...wins.map((line) => Math.max(...line.map((p) => playedAt.get(p)!)))) : null,
     winning: new Set(wins.flat()),
   };
