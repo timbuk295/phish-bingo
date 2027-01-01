@@ -1,11 +1,11 @@
 import { bingoLines, freePosition, songPositions } from '../app/card-positions';
 import { songById } from './client';
 
-const songPoints = 100;
-const unlikelyPoints = 200;
-const bustoutPoints = 300;
-const firstBingoPoints = 1000;
-const extraBingoPoints = 500;
+export const songPoints = 100;
+export const unlikelyPoints = 200;
+export const bustoutPoints = 300;
+export const firstBingoPoints = 1000;
+export const extraBingoPoints = 500;
 
 export function pointsFor(id: number) {
   const song = songById.get(id);

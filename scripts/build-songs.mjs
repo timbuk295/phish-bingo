@@ -42,7 +42,9 @@ function marks(song) {
   const bustout = Number(song.times_played) > 0 && Number(song.gap) >= 75;
   return { weight, ...(bustout && { bustout: `Bust-out: ${song.gap} shows since ${song.last_played.slice(0, 4)}` }) };
 }
-const list = songs.map((song) => ({
+// Phish.net repeats a few songs, so keep one of each.
+const unique = [...new Map(songs.map((song) => [song.songid, song])).values()];
+const list = unique.map((song) => ({
   id: song.songid,
   title: song.song.trim(),
   ...(song.abbr && { abbr: song.abbr }),

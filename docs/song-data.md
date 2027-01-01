@@ -37,6 +37,7 @@ Examples so far:
 | Back on the Train | BOTT | 🚂 |
 | Seven Below | 7 | |
 | The Squirming Coil | Coil | 🌀 |
+| Big Black Furry Creature from Mars | BBFCFM | |
 
 ## Song associations
 

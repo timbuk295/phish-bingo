@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { currentGame, fail, isHost, loadState, songById } from '../../../../server/game';
 import { prisma } from '../../../../server/prisma';
+import { setForSong, stages } from '../../../../game/sets';
 
 const input = z.discriminatedUnion('type', [
   z.object({ type: z.literal('play'), songId: z.number().int().refine((id) => songById.has(id)) }),
   z.object({ type: z.literal('undo'), songId: z.number().int() }),
-  z.object({ type: z.literal('set'), label: z.enum(['Set 1', 'Set 2', 'Set 3', 'Encore', 'Setbreak', 'Show over']) }),
+  z.object({ type: z.literal('set'), label: z.enum(stages) }),
 ]);
 
 export async function POST(request: Request) {
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   const gameId = game.id;
   await prisma.$transaction(async (tx) => {
     if (action.type === 'play') {
-      await tx.play.createMany({ data: [{ gameId, songId: action.songId, setLabel: game.setLabel }], skipDuplicates: true });
+      await tx.play.createMany({ data: [{ gameId, songId: action.songId, setLabel: setForSong(game.setLabel) }], skipDuplicates: true });
     } else if (action.type === 'undo') {
       await tx.play.deleteMany({ where: { gameId, songId: action.songId } });
     }

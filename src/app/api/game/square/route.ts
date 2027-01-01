@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { songPositions } from '../../../card-positions';
 import { currentGame, currentPlayer, fail, loadState, songById } from '../../../../server/game';
 import { prisma } from '../../../../server/prisma';
+import { canChange } from '../../../../game/sets';
 
 const input = z.object({
   position: z.number().int().refine((p) => songPositions.includes(p)),
@@ -15,10 +16,13 @@ export async function POST(request: Request) {
   const game = await currentGame();
   const player = game && await currentPlayer(game.id);
   if (!game || !player) return fail('Join the game first.', 401);
-  if (Date.now() >= game.lockAt.getTime()) return fail('Boards are locked.', 403);
+  if (!canChange(game.lockAt.getTime(), game.setLabel, Date.now())) return fail('Boards are locked.', 403);
 
   const { position, songId } = parsed.data;
-  if (await prisma.play.findFirst({ where: { gameId: game.id, songId } })) return fail('That song has already been played.', 409);
+  const current = await prisma.playerSquare.findUnique({ where: { playerId_position: { playerId: player.id, position } } });
+  const played = await prisma.play.findMany({ where: { gameId: game.id, songId: { in: [songId, current?.songId ?? songId] } } });
+  if (played.some((play) => play.songId === songId)) return fail('That song has already been played.', 409);
+  if (played.length) return fail('The song in that square was already played, so it has to stay.', 409);
   try {
     await prisma.$transaction([
       prisma.playerSquare.update({ where: { playerId_position: { playerId: player.id, position } }, data: { songId } }),

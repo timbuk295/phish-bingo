@@ -2,9 +2,8 @@
 
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { type GameState, formatDuration, searchSongs, send, titleOf } from '../../game/client';
+import { stages } from '../../game/sets';
 import styles from '../game.module.css';
-
-const labels = ['Set 1', 'Setbreak', 'Set 2', 'Set 3', 'Encore', 'Show over'];
 
 export function Host({ initial, signedIn }: { initial: GameState | null; signedIn: boolean }) {
   const [state, setState] = useState(initial);
@@ -83,9 +82,9 @@ export function Host({ initial, signedIn }: { initial: GameState | null; signedI
         <h2 id="set-heading">Now: {state.game.set ?? 'Not started'}</h2>
         <p className={styles.note}>Choosing one restarts the clock everyone sees.</p>
         <div className={styles.sets}>
-          {labels.map((label) => (
+          {stages.map((label) => (
             <button key={label} type="button" disabled={busy} aria-pressed={state.game.set === label}
-              onClick={() => { if (window.confirm(`Start "${label}" now?`)) void act({ type: 'set', label }); }}>{label}</button>
+              onClick={() => { if (window.confirm(`Change to "${label}" now?`)) void act({ type: 'set', label }); }}>{label}</button>
           ))}
         </div>
       </section>
@@ -105,6 +104,19 @@ export function Host({ initial, signedIn }: { initial: GameState | null; signedI
         </ul>
       </section>
 
+      <section aria-labelledby="entered">
+        <h2 id="entered">Played tonight</h2>
+        <ul className={styles.results}>
+          {state.plays.map((play) => (
+            <li key={play.id} className={styles.row}>
+              <span>{titleOf(play.id)} <small>{play.set}</small></span>
+              <button type="button" className={styles.plain} disabled={busy}
+                onClick={() => { if (window.confirm(`Remove ${titleOf(play.id)}?`)) void act({ type: 'undo', songId: play.id }); }}>Undo</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section aria-labelledby="enter">
         <h2 id="enter">Enter a song</h2>
         <label>Search songs<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
@@ -113,19 +125,6 @@ export function Host({ initial, signedIn }: { initial: GameState | null; signedI
             <li key={song.id} className={styles.row}>
               <span>{song.title}</span>
               <button type="button" disabled={busy || played.has(song.id)} onClick={() => void act({ type: 'play', songId: song.id })}>{played.has(song.id) ? 'Entered' : 'Played'}</button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section aria-labelledby="entered">
-        <h2 id="entered">Played tonight</h2>
-        <ul className={styles.results}>
-          {[...state.plays].reverse().map((play) => (
-            <li key={play.id} className={styles.row}>
-              <span>{titleOf(play.id)} <small>{play.set}</small></span>
-              <button type="button" className={styles.plain} disabled={busy}
-                onClick={() => { if (window.confirm(`Remove ${titleOf(play.id)}?`)) void act({ type: 'undo', songId: play.id }); }}>Undo</button>
             </li>
           ))}
         </ul>

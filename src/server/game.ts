@@ -52,7 +52,7 @@ export async function loadState(me: string | null): Promise<GameState | null> {
     orderBy: { showDate: 'desc' },
     include: {
       plays: { orderBy: { id: 'asc' } },
-      players: { orderBy: { createdAt: 'asc' }, select: { id: true, nickname: true, squares: { orderBy: { position: 'asc' } } } },
+      players: { orderBy: { createdAt: 'asc' }, select: { id: true, nickname: true, createdAt: true, squares: { orderBy: { position: 'asc' } } } },
     },
   });
   if (!game) return null;
@@ -64,7 +64,7 @@ export async function loadState(me: string | null): Promise<GameState | null> {
       set: game.setLabel, setStartedAt: game.setStartedAt?.getTime() ?? null,
     },
     plays: game.plays.map((play) => ({ id: play.songId, set: play.setLabel })),
-    players: game.players.map((p) => ({ id: p.id, name: p.nickname, songs: p.squares.map((s) => s.songId) })),
+    players: game.players.map((p) => ({ id: p.id, name: p.nickname, late: p.createdAt > game.lockAt, songs: p.squares.map((s) => s.songId) })),
     me,
   };
 }

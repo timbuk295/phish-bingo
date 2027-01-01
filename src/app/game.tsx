@@ -2,12 +2,12 @@
 
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { type GameState, RequestError, formatDate, formatDuration, searchSongs, send, songById, titleOf } from '../game/client';
-import { scoreBoard } from '../game/scoring';
+import { bustoutPoints, extraBingoPoints, firstBingoPoints, scoreBoard, songPoints, unlikelyPoints } from '../game/scoring';
+import { canChange, changeMessage } from '../game/sets';
 import { cardPositions, freePosition, songPositions } from './card-positions';
 import styles from './game.module.css';
 
-const pollMs = 30_000;
-const savedKey = 'pb-state';
+const pollMs = 15_000;
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function Board({ songs, plays, onPick }: { songs: number[]; plays: number[]; onPick?: (position: number) => void }) {
@@ -47,7 +47,45 @@ function CloseToBingo({ score }: { score: ReturnType<typeof scoreBoard> }) {
   );
 }
 
-function Join({ onJoined }: { onJoined: (state: GameState) => void }) {
+const scoring: [string, number][] = [
+  ['Any song on your board', songPoints],
+  ['⚠️ Unlikely: already played this run', unlikelyPoints],
+  ['💥 Bust-out: not played in 75+ shows', bustoutPoints],
+  ['Your first Bingo', firstBingoPoints],
+  ['Each Bingo after that', extraBingoPoints],
+];
+
+function ScoringInfo() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button type="button" className={styles.plain} onClick={() => dialog.current?.showModal()}>How scoring works</button>
+      <dialog ref={dialog} className={styles.info} aria-labelledby="scoring-title"
+        onClick={(event) => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+        <div>
+          <h2 id="scoring-title">How scoring works</h2>
+          <table>
+            <tbody>{scoring.map(([what, points]) => <tr key={what}><th scope="row">{what}</th><td>{points.toLocaleString('en-US')}</td></tr>)}</tbody>
+          </table>
+          <h3>Two ways to win</h3>
+          <p>Get the first Bingo, or have the most points when the show ends.</p>
+          <h3>What counts</h3>
+          <ul>
+            <li>A Bingo is five in a row: across, down, or diagonal. The center is free.</li>
+            <li>Four corners doesn’t count.</li>
+            <li>Teases don’t count.</li>
+            <li>A song counts once, even if they play it twice.</li>
+          </ul>
+          <h3>Changing your board</h3>
+          <p>Change any song until boards lock. Between sets and before the encore, you can change songs that haven’t been played.</p>
+          <button type="button" onClick={() => dialog.current?.close()}>Got it</button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function Join({ late, onJoined }: { late: boolean; onJoined: (state: GameState) => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -68,6 +106,7 @@ function Join({ onJoined }: { onJoined: (state: GameState) => void }) {
   return (
     <form className={styles.panel} onSubmit={submit}>
       <h2>Get your board</h2>
+      {late && <p>The show has started, but you can still play. You’ll get a random board, and songs already played count. You can change songs between sets and before the encore.</p>}
       <label>Nickname<input name="nickname" required minLength={2} maxLength={20} autoComplete="nickname" /></label>
       <label>Email<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
       <p className={styles.note}>Other players see your nickname and board. Your email stays private and is only for getting back into your board.</p>
@@ -126,9 +165,9 @@ export function Game({ initial }: { initial: GameState | null }) {
     setOnline(true);
     if (!next || next.version < version.current) return;
     version.current = next.version;
-    setOffset(next.now - Date.now());
-    setState(next);
-    try { localStorage.setItem(savedKey, JSON.stringify(next)); } catch { /* Private browsing can block storage. */ }
+    // Regular checks are shared by everyone, so only direct answers know the player and the exact time.
+    if (next.me) setOffset(next.now - Date.now());
+    setState((last) => ({ ...next, me: next.me ?? last?.me ?? null }));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -200,6 +239,8 @@ export function Game({ initial }: { initial: GameState | null }) {
   const firstAt = Math.min(...standings.map((player) => player.score.bingoAt ?? Infinity));
   const firstBingo = standings.filter((player) => player.score.bingoAt === firstAt);
   const unsaved = Object.keys(pending).length;
+  const open = canChange(game.lockAt, game.set, now ?? state.now);
+  const changes = locked ? changeMessage(game.set) : '';
 
   return (
     <main className={styles.shell}>
@@ -211,11 +252,12 @@ export function Game({ initial }: { initial: GameState | null }) {
       <section className={styles.clock} aria-label="Show status">
         {!locked ? <><span>Boards lock in</span><strong>{now === null ? '--:--:--' : formatDuration(game.lockAt - now)}</strong></>
           : game.set && game.setStartedAt ? <><span>{game.set}</span>{game.set !== 'Show over' && <strong>{now === null ? '--:--:--' : formatDuration(now - game.setStartedAt)}</strong>}</>
-            : <span>Boards are locked. Waiting for Set 1.</span>}
+            : <span>Boards are locked. Waiting for Set 1 to start.</span>}
       </section>
       {!online && <p role="status" className={styles.offline}>No connection. Showing the last update, and still trying.</p>}
 
-      {!me && (locked ? <p className={styles.panel}>Boards are locked for tonight, but you can follow along below.</p> : <Join onJoined={accept} />)}
+      {!me && (game.set === 'Show over' ? <p className={styles.panel}>Tonight’s show is over. Here’s how everyone did.</p>
+        : <Join late={locked} onJoined={accept} />)}
 
       {me && (
         <section aria-labelledby="my-board">
@@ -223,7 +265,8 @@ export function Game({ initial }: { initial: GameState | null }) {
             <h2 id="my-board">{me.name}</h2>
             <p><strong>{me.score.points.toLocaleString('en-US')}</strong> points</p>
           </div>
-          <Board songs={mySongs} plays={plays} onPick={locked ? undefined : setPicking} />
+          {changes && <p className={open ? styles.open : styles.locked}>{changes}</p>}
+          <Board songs={mySongs} plays={plays} onPick={open ? setPicking : undefined} />
           <p aria-live="polite">
             {unsaved ? `Saving ${plural(unsaved, 'change')}…`
               : !locked ? 'Tap any song to change it.'
@@ -237,7 +280,7 @@ export function Game({ initial }: { initial: GameState | null }) {
       )}
 
       <section aria-labelledby="scores">
-        <h2 id="scores">Scores</h2>
+        <div className={styles.scoresHead}><h2 id="scores">Scores</h2><ScoringInfo /></div>
         {firstBingo.length > 0 && firstAt !== Infinity && <p>First Bingo: <strong>{firstBingo.map((p) => p.name).join(', ')}</strong></p>}
         {!standings.length && <p>No players yet. Be the first.</p>}
         <ol className={styles.scores}>
@@ -245,7 +288,7 @@ export function Game({ initial }: { initial: GameState | null }) {
             <li key={player.id}>
               <details>
                 <summary>
-                  <span className={styles.name}>{player.name}{player.id === state.me && ' (you)'}</span>
+                  <span className={styles.name}>{player.name}{player.id === state.me && ' (you)'}{player.late && <small> joined late</small>}</span>
                   <span className={styles.detail}>{player.score.bingos ? 'Bingo' : `${player.score.toGo} to fastest bingo`}</span>
                   <strong>{player.score.points.toLocaleString('en-US')}</strong>
                 </summary>
@@ -265,14 +308,13 @@ export function Game({ initial }: { initial: GameState | null }) {
             <li key={play.id}>{play.set && play.set !== state.plays[index - 1]?.set && <b>{play.set}</b>}{titleOf(play.id)}</li>
           ))}
         </ol>
-        <p className={styles.note}>100 points per song, 200 for an unlikely one, 300 for a bust-out. 1,000 for your first Bingo, 500 for each one after that. The center square is free.</p>
       </section>
 
       <footer className={styles.note}>
         Unofficial fan project. Not affiliated with or endorsed by Phish. Song data from <a href="https://phish.net/">Phish.net</a>. <a href="mailto:info@phish.bingo">info@phish.bingo</a>
       </footer>
 
-      {picking !== null && me && !locked && (
+      {picking !== null && me && open && (
         <SongPicker current={mySongs[songPositions.indexOf(picking)]} taken={new Set(mySongs)} played={new Set(plays)}
           onChoose={(id) => { setMessage(''); setPending((all) => ({ ...all, [picking]: id })); }} onClose={() => setPicking(null)} />
       )}
