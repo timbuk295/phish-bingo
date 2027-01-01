@@ -1,5 +1,6 @@
 // Renders shareable bingo board images with headless Chrome.
-// Usage: node marketing/make-boards.mjs [number of boards]
+// Usage: node marketing/make-boards.mjs [number of boards] [first board number] [deep]
+//        "deep" adds rarer songs to the mix
 //    or: node marketing/make-boards.mjs --one <file name> <label> <color> "Song|Song|..."
 //        makes a single board that includes every listed song, even unlikely ones
 //        (list all 24 songs to keep them in that exact order)
@@ -13,6 +14,8 @@ const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const OUT = join(dirname(fileURLToPath(import.meta.url)), "boards");
 const ONE = process.argv[2] === "--one" ? process.argv.slice(3) : null;
 const COUNT = Number(process.argv[2] ?? 8);
+const FIRST = Number(process.argv[3] ?? 1);
+const DEEP = process.argv[4] === "deep";
 const SHOW = "Madison Square Garden · Dec 31, 2026";
 
 // Songs already played tonight. Add to this list and re-run to refresh the boards.
@@ -27,7 +30,7 @@ const LAST_SHOW = [
 
 // Hand-picked from 2026 setlists on Phish.net. Likely songs are drawn 3x as often.
 const LIKELY = [
-  "Auld Lang Syne", "Chalk Dust Torture", "Tweezer", "Tweezer Reprise", "Harry Hood", "Carini",
+  "Chalk Dust Torture", "Tweezer", "Tweezer Reprise", "Harry Hood", "Carini",
   "Ghost", "Possum", "Sand", "Down with Disease", "Character Zero", "Mike's Song",
   "Weekapaug Groove", "You Enjoy Myself", "Run Like an Antelope", "Everything's Right",
   "Blaze On", "Bathtub Gin", "Free", "Light", "No Men In No Man's Land", "Loving Cup",
@@ -37,7 +40,7 @@ const LIKELY = [
 ];
 const POSSIBLE = [
   "Reba", "Piper", "Twist", "Golden Age", "David Bowie", "Maze", "Theme from the Bottom",
-  "Crosseyed and Painless", "Also Sprach Zarathustra", "Suzy Greenberg", "Julius", "The Lizards",
+  "Crosseyed and Painless", "2001", "Suzy Greenberg", "Julius", "The Lizards",
   "Fluffhead", "Birds of a Feather", "Taste", "Wilson", "Halley's Comet", "Rift", "Gumbo",
   "Llama", "Roggae", "It's Ice", "Runaway Jim", "Axilla (Part II)", "My Friend, My Friend",
   "The Curtain With", "Meatstick", "Waste", "Say It To Me S.A.N.T.O.S.", "Mercury",
@@ -47,12 +50,29 @@ const POSSIBLE = [
   "Sugar Shack", "Party Time",
 ];
 
+// Played in 2026 but less often, or known for turning up rarely.
+const DEEP_CUTS = [
+  "Shade", "Scents and Subtle Sounds", "Good Times Bad Times", "Wading in the Velvet Sea",
+  "Big Black Furry Creature from Mars", "Ether Edge", "Drift While You're Sleeping",
+  "Twenty Years Later", "A Life Beyond The Dream", "Rock and Roll", "About to Run",
+  "Pebbles and Marbles", "Dirt", "Waves", "Sleeping Monkey", "Timber (Jerry the Mule)", "More",
+  "Joy", "Mountains in the Mist", "555", "Alumni Blues", "Death Don't Hurt Very Long",
+  "When the Circus Comes", "Melt the Guns", "Esther", "McGrupp and the Watchful Hosemasters",
+  "Bold As Love", "Fly Famous Mockingbird", "Ha Ha Ha", "Billy Breathes", "Strange Design",
+  "Drowned", "I Didn't Know", "A Day in the Life", "Your Pet Cat", "If I Could",
+];
+
+// Printed in the center square, which counts as already crossed off.
+const CENTER = "Auld Lang Syne";
+// Guaranteed on every board except each fourth one, which may still get it by chance.
+const FEATURED = "2001";
+
 // A board gets at most one song from each pair.
 const PAIRS = [["Mike's Song", "Weekapaug Groove"], ["Tweezer", "Tweezer Reprise"]];
 const ACCENTS = ["#ff5a4f", "#ffb52e", "#35c9a5", "#4fb3ff", "#ff7ac0", "#b6e04a", "#ff8a3c", "#a58bff"];
 
 const excluded = new Set([...PLAYED, ...LAST_SHOW]);
-const pool = [...LIKELY.map((s) => [s, 3]), ...POSSIBLE.map((s) => [s, 1])].filter(([s]) => !excluded.has(s));
+const pool = [...LIKELY.map((s) => [s, 3]), ...POSSIBLE.map((s) => [s, 1]), ...(DEEP ? DEEP_CUTS.map((s) => [s, 1]) : [])].filter(([s]) => !excluded.has(s));
 
 function pickSongs(required = []) {
   if (required.length === 24) return required;
@@ -75,7 +95,7 @@ function pickSongs(required = []) {
 
 function page(songs, label, accent) {
   const cells = songs.map((song) => `<div class="sq"><span>${song}</span></div>`);
-  cells.splice(12, 0, `<div class="sq center"><em>coming soon</em><b>phish<br>.bingo</b></div>`);
+  cells.splice(12, 0, `<div class="sq center"><b>${CENTER}</b><em>phish.bingo</em></div>`);
   return `<!doctype html><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0}
 body{width:1200px;height:2100px;padding:64px 44px 52px;background:#17153a;color:#fff8e7;
@@ -89,11 +109,11 @@ h1{font-size:150px;line-height:.85;font-weight:900;color:${accent}}
   justify-content:center;text-align:center;padding:10px;min-width:0;overflow:hidden}
 .sq span{font-size:50px;line-height:1.02;font-weight:700}
 .center{background:${accent}}
-.center em{font-size:38px;font-style:normal;font-weight:700}
-.center b{font-size:68px;line-height:.95;font-weight:900;margin-top:10px}
+.center em{font-size:35px;font-style:normal;font-weight:800;margin-top:14px}
+.center b{font-size:60px;line-height:.95;font-weight:900}
 .how{font-size:38px;line-height:1.25;font-weight:500;margin-top:34px}
 .soon{display:flex;justify-content:space-between;align-items:baseline;margin-top:26px}
-.soon strong{font-size:78px;line-height:1;font-weight:900;color:${accent}}
+.soon strong{font-size:70px;line-height:1;font-weight:900;color:${accent}}
 .soon span{font-size:44px;font-weight:700}
 .fine{font-size:26px;opacity:.75;margin-top:18px}
 </style>
@@ -101,7 +121,7 @@ h1{font-size:150px;line-height:.85;font-weight:900;color:${accent}}
 <div class="show">${SHOW}</div>
 <div class="grid">${cells.join("")}</div>
 <div class="how">Cross off songs as you hear them: Photos > Edit > Markup. Five in a row wins.</div>
-<div class="soon"><strong>phish.bingo</strong><span>Live game coming soon</span></div>
+<div class="soon"><strong>https://phish.bingo</strong><span>Live game coming soon</span></div>
 <div class="fine">Unofficial fan project. Not affiliated with or endorsed by Phish.</div>
 <script>
 for (const s of document.querySelectorAll(".sq span")) {
@@ -129,6 +149,6 @@ if (ONE) {
   const [name, label, accent, songs] = ONE;
   render(name, label, accent, pickSongs(songs.split("|")));
 } else {
-  for (let n = 1; n <= COUNT; n++)
-    render(`board-${String(n).padStart(2, "0")}`, `Board ${n}`, ACCENTS[(n - 1) % ACCENTS.length], pickSongs());
+  for (let n = FIRST; n < FIRST + COUNT; n++)
+    render(`board-${String(n).padStart(2, "0")}`, `Board ${n}`, ACCENTS[(n - 1) % ACCENTS.length], pickSongs(n % 4 ? [FEATURED] : []));
 }
