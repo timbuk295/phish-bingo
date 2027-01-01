@@ -34,6 +34,9 @@ Examples so far:
 | Story of the Ghost | SOTGhost, SOTG | 👻 |
 | Sparkle | Sprkl, Spl | ✨ |
 | Punch You in the Eye | PYITE | 😜🥊 |
+| Back on the Train | BOTT | 🚂 |
+| Seven Below | 7 | |
+| The Squirming Coil | Coil | 🌀 |
 
 ## Song associations
 
