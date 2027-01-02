@@ -22,8 +22,26 @@ export async function currentPlayer(gameId: string) {
   return token ? prisma.player.findFirst({ where: { gameId, tokenHash: hash(token) } }) : null;
 }
 
+// Someone who played an earlier show on this phone.
+export async function returningPlayer() {
+  const token = (await cookies()).get(playerCookie)?.value;
+  return token ? prisma.player.findFirst({ where: { tokenHash: hash(token) }, orderBy: { createdAt: 'desc' } }) : null;
+}
+
+// The names this phone has played under, by show date, and the most recent one.
+export async function myNames(): Promise<{ byDate: Record<string, string>; latest: string | null }> {
+  const token = (await cookies()).get(playerCookie)?.value;
+  if (!token) return { byDate: {}, latest: null };
+  const players = await prisma.player.findMany({ where: { tokenHash: hash(token) }, orderBy: { createdAt: 'desc' }, select: { nickname: true, game: { select: { showDate: true } } } });
+  return {
+    byDate: Object.fromEntries(players.map((player) => [player.game.showDate, player.nickname])),
+    latest: players[0]?.nickname ?? null,
+  };
+}
+
 export async function issuePlayerToken() {
-  const token = randomBytes(32).toString('base64url');
+  const known = await returningPlayer() && (await cookies()).get(playerCookie)?.value;
+  const token = known || randomBytes(32).toString('base64url');
   return {
     tokenHash: hash(token),
     save: async () => (await cookies()).set(playerCookie, token, { ...cookieOptions, maxAge: 60 * 60 * 24 * 90 }),

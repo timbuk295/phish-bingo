@@ -20,12 +20,20 @@ export async function POST(request: Request) {
 
   const { position, songId } = parsed.data;
   const current = await prisma.playerSquare.findUnique({ where: { playerId_position: { playerId: player.id, position } } });
-  const played = await prisma.play.findMany({ where: { gameId: game.id, songId: { in: [songId, current?.songId ?? songId] } } });
+  if (!current) return fail('Choose a square on your board.');
+  if (current.songId === songId) return Response.json(await loadState(player.id));
+  const played = await prisma.play.findMany({ where: { gameId: game.id, songId: { in: [songId, current.songId] } } });
   if (played.some((play) => play.songId === songId)) return fail('That song has already been played.', 409);
   if (played.length) return fail('The song in that square was already played, so it has to stay.', 409);
   try {
     await prisma.$transaction([
       prisma.playerSquare.update({ where: { playerId_position: { playerId: player.id, position } }, data: { songId } }),
+      prisma.boardChange.create({
+        data: {
+          playerId: player.id, position, fromSongId: current.songId, toSongId: songId,
+          stage: Date.now() < game.lockAt.getTime() ? 'Before lock' : game.setLabel ?? 'Before lock',
+        },
+      }),
       prisma.game.update({ where: { id: game.id }, data: { version: { increment: 1 } } }),
     ]);
   } catch (error) {

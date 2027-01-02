@@ -1,4 +1,13 @@
-export type Song = { id: number; title: string; abbr?: string; artist?: string; weight: number; unlikely?: string; bustout?: string };
+export type Marks = { unlikely?: string; bustout?: string };
+export type Song = { id: number; title: string; abbr?: string; artist?: string; weight: number } & Marks;
+
+// A finished show. It keeps its own marks, because what counts as unlikely changes every night.
+export type PastShow = {
+  date: string; venue: string; city: string;
+  plays: { id: number; set: string | null }[];
+  players: { name: string; late: boolean; songs: number[] }[];
+  marks: Record<string, Marks>;
+};
 
 export type GameState = {
   version: number;

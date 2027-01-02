@@ -49,6 +49,8 @@ A player sees:
 ## History
 
 - **HIST-1** Players can look at their own past shows, including their teammates for each one.
+- **HIST-2** The platform records how many songs each player changes from their original random board before lock.
+- **HIST-3** The platform separately records how many songs each player changes during each break: between sets and before the encore.
 
 ## Accounts and privacy
 

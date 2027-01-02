@@ -12,6 +12,7 @@ export function Host({ initial, signedIn }: { initial: GameState | null; signedI
   const [busy, setBusy] = useState(false);
   const [suggested, setSuggested] = useState<number[]>([]);
   const [ignored, setIgnored] = useState<number[]>([]);
+  const [changes, setChanges] = useState<{ name: string; beforeLock: number; setbreak: number; encore: number }[] | null>(null);
   const [source, setSource] = useState('Checking Phish.net…');
 
   const check = useCallback(async () => {
@@ -70,10 +71,12 @@ export function Host({ initial, signedIn }: { initial: GameState | null; signedI
 
   const played = new Set(state.plays.map((play) => play.id));
   const waiting = suggested.filter((id) => !played.has(id) && !ignored.includes(id));
+  // The best match sits at the bottom of the list, right above the search box.
+  const results = searchSongs(query, 8);
   const before = state.now < state.game.lockAt;
 
   return (
-    <main className={styles.shell}>
+    <main className={`${styles.shell} ${styles.host}`}>
       <header><h1>Host</h1><p>Players: {state.players.length}. Songs: {state.plays.length}.</p></header>
       {before && <p className={styles.offline}>Boards were still open at the last update ({formatDuration(state.game.lockAt - state.now)} left).</p>}
       {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -119,15 +122,30 @@ export function Host({ initial, signedIn }: { initial: GameState | null; signedI
 
       <section aria-labelledby="enter">
         <h2 id="enter">Enter a song</h2>
-        <label>Search songs<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        <ul className={styles.results}>
-          {searchSongs(query, 8).map((song) => (
-            <li key={song.id} className={styles.row}>
-              <span>{song.title}</span>
-              <button type="button" disabled={busy || played.has(song.id)} onClick={() => void act({ type: 'play', songId: song.id })}>{played.has(song.id) ? 'Entered' : 'Played'}</button>
-            </li>
-          ))}
-        </ul>
+        <div className={styles.entry}>
+          {results.length > 0 && (
+            <ul className={styles.entryResults}>
+              {results.map((song) => (
+                <li key={song.id} className={styles.row}>
+                  <button type="button" disabled={busy || played.has(song.id)} onClick={() => void act({ type: 'play', songId: song.id })}>{played.has(song.id) ? 'Entered' : 'Played'}</button>
+                  <span>{song.title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <label>Search songs<input type="search" value={query} autoComplete="off" autoCorrect="off" onChange={(event) => setQuery(event.target.value)} /></label>
+        </div>
+      </section>
+
+      <section aria-labelledby="changes">
+        <h2 id="changes">Songs changed</h2>
+        <button type="button" className={styles.plain} onClick={() => void send<typeof changes>('/api/host/changes').then(setChanges).catch((problem) => setError((problem as Error).message))}>{changes ? 'Refresh' : 'Show'}</button>
+        {changes && (
+          <table className={styles.changes}>
+            <thead><tr><th scope="col">Player</th><th scope="col">Before lock</th><th scope="col">Setbreak</th><th scope="col">Encore</th></tr></thead>
+            <tbody>{changes.map((row) => <tr key={row.name}><th scope="row">{row.name}</th><td>{row.beforeLock}</td><td>{row.setbreak}</td><td>{row.encore}</td></tr>)}</tbody>
+          </table>
+        )}
       </section>
     </main>
   );

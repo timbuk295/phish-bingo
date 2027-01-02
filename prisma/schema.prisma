@@ -72,13 +72,16 @@ model Player {
   nickname    String
   nicknameKey String
   email       String
-  tokenHash   String   @unique
+  tokenHash   String
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
   game    Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
   squares PlayerSquare[]
+  changes BoardChange[]
 
   @@unique([gameId, nicknameKey])
+  @@unique([gameId, tokenHash])
+  @@index([tokenHash])
   @@map("players")
 }
 
@@ -92,6 +95,21 @@ model PlayerSquare {
   @@id([playerId, position])
   @@unique([playerId, songId])
   @@map("player_squares")
+}
+
+model BoardChange {
+  id         Int      @id @default(autoincrement())
+  playerId   String
+  position   Int
+  fromSongId Int
+  toSongId   Int
+  stage      String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId])
+  @@map("board_changes")
 }
 
 model Play {

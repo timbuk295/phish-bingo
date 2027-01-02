@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { drawCardSongs } from '../../../card-song-selection';
-import { currentGame, currentPlayer, fail, issuePlayerToken, loadState, songs } from '../../../../server/game';
+import { currentGame, currentPlayer, fail, issuePlayerToken, loadState, returningPlayer, songs } from '../../../../server/game';
 import { prisma } from '../../../../server/prisma';
 import { scoreBoard } from '../../../../game/scoring';
 
@@ -31,7 +31,9 @@ const input = z.object({
 });
 
 export async function POST(request: Request) {
-  const parsed = input.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const returning = body?.returning === true ? await returningPlayer() : null;
+  const parsed = input.safeParse(returning ? { nickname: returning.nickname, email: returning.email } : body);
   if (!parsed.success) return fail('Enter a nickname (2 to 20 characters) and a valid email address.');
   const game = await currentGame();
   if (!game) return fail('No game is set up yet.', 404);

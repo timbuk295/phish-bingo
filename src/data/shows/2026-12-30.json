@@ -1,0 +1,77 @@
+{
+ "date": "2026-12-30",
+ "venue": "Madison Square Garden",
+ "city": "New York, NY",
+ "plays": [
+  {
+   "id": 538,
+   "set": "Set 1"
+  },
+  {
+   "id": 96,
+   "set": "Set 1"
+  },
+  {
+   "id": 8,
+   "set": "Set 1"
+  },
+  {
+   "id": 158,
+   "set": "Set 1"
+  },
+  {
+   "id": 2418,
+   "set": "Set 1"
+  },
+  {
+   "id": 3303,
+   "set": "Set 1"
+  },
+  {
+   "id": 161,
+   "set": "Set 1"
+  },
+  {
+   "id": 683,
+   "set": "Set 1"
+  },
+  {
+   "id": 2803,
+   "set": "Set 2"
+  },
+  {
+   "id": 508,
+   "set": "Set 2"
+  },
+  {
+   "id": 1102,
+   "set": "Set 2"
+  },
+  {
+   "id": 3080,
+   "set": "Set 2"
+  },
+  {
+   "id": 622,
+   "set": "Set 2"
+  },
+  {
+   "id": 657,
+   "set": "Set 2"
+  },
+  {
+   "id": 529,
+   "set": "Set 2"
+  },
+  {
+   "id": 591,
+   "set": "Encore"
+  },
+  {
+   "id": 442,
+   "set": "Encore"
+  }
+ ],
+ "players": [],
+ "marks": {}
+}
