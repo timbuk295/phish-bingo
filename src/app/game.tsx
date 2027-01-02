@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type GameState, RequestError, formatDate, formatDuration, searchSongs, send, songById, titleOf } from '../game/client';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RequestError, bingoFor, firstBingoFor, formatDate, formatDuration, searchSongs, send, songById, titleOf } from '../game/client';
 import { type MarksOf, bustoutPoints, extraBingoPoints, firstBingoPoints, pointsFor, scoreBoard, songPoints, unlikelyPoints } from '../game/scoring';
 import { canChange, changeMessage } from '../game/sets';
+import type { Live, Me, Standing } from '../game/types';
 import { cardPositions, freePosition, songPositions } from './card-positions';
 import { HundredthNight } from './hundredth-night';
+import { Login } from './login';
 import { Setlist } from './setlist';
 import styles from './game.module.css';
 
@@ -62,25 +64,25 @@ function MarkedSongs({ songs }: { songs: number[] }) {
   );
 }
 
-function CloseToBingo({ score }: { score: ReturnType<typeof scoreBoard> }) {
+function CloseToBingo({ score, name }: { score: ReturnType<typeof scoreBoard>; name: string }) {
   if (score.toGo < 1 || score.toGo > 2) return null;
   return (
     <div className={styles.close}>
-      <strong>{score.toGo === 1 ? 'One song' : 'Two songs'} from Bingo{score.needs.length > 1 && `, ${score.needs.length} ways to get there`}</strong>
+      <strong>{score.toGo === 1 ? 'One song' : 'Two songs'} from {bingoFor(name)}{score.needs.length > 1 && `, ${score.needs.length} ways to get there`}</strong>
       <ul>{score.needs.map((line) => <li key={line.join()}>{line.map(titleOf).join(' + ')}</li>)}</ul>
     </div>
   );
 }
 
-const scoring: [string, number][] = [
+const scoring = (bingo: string): [string, number][] => [
   ['Any song on your board', songPoints],
   ['⚠️ Unlikely: already played this run', unlikelyPoints],
   ['💥 Bust-out: not played in 75+ shows', bustoutPoints],
-  ['Your first Bingo', firstBingoPoints],
-  ['Each Bingo after that', extraBingoPoints],
+  [`Your first ${bingo}`, firstBingoPoints],
+  [`Each ${bingo} after that`, extraBingoPoints],
 ];
 
-function ScoringInfo() {
+function ScoringInfo({ bingo }: { bingo: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -90,13 +92,13 @@ function ScoringInfo() {
         <div>
           <h2 id="scoring-title">How scoring works</h2>
           <table>
-            <tbody>{scoring.map(([what, points]) => <tr key={what}><th scope="row">{what}</th><td>{points.toLocaleString('en-US')}</td></tr>)}</tbody>
+            <tbody>{scoring(bingo).map(([what, points]) => <tr key={what}><th scope="row">{what}</th><td>{points.toLocaleString('en-US')}</td></tr>)}</tbody>
           </table>
           <h3>Two ways to win</h3>
-          <p>Get the first Bingo, or have the most points when the show ends.</p>
+          <p>Get the first {bingo}, or have the most points when the show ends.</p>
           <h3>What counts</h3>
           <ul>
-            <li>A Bingo is five in a row: across, down, or diagonal. The center is free.</li>
+            <li>A {bingo} is five in a row: across, down, or diagonal. The center is free.</li>
             <li>Four corners doesn’t count.</li>
             <li>Teases don’t count.</li>
             <li>A song counts once, even if they play it twice.</li>
@@ -110,54 +112,38 @@ function ScoringInfo() {
   );
 }
 
-function Join({ late, returning, onJoined }: { late: boolean; returning: string | null; onJoined: (state: GameState) => void }) {
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const [asNew, setAsNew] = useState(!returning);
-
-  async function join(body: object) {
-    setBusy(true);
-    setError('');
+// Someone else's board, fetched when it is opened.
+function OtherBoard({ id, name, plays, hundredth }: { id: string; name: string; plays: number[]; hundredth: boolean }) {
+  const [songs, setSongs] = useState<number[] | null>(null);
+  const [problem, setProblem] = useState(false);
+  const load = useCallback(async () => {
     try {
-      const state = await send<GameState>('/api/game/join', body);
-      if (state) onJoined(state);
-    } catch (problem) {
-      setError((problem as Error).message);
-      if (problem instanceof RequestError && problem.answered) setAsNew(true);
+      setSongs((await send<{ songs: number[] }>(`/api/live/board?id=${id}`))?.songs ?? null);
+      setProblem(false);
+    } catch {
+      setProblem(true);
     }
-    setBusy(false);
-  }
+  }, [id]);
+  // A new song can follow a change to the board, so load it again.
+  useEffect(() => { void load(); }, [load, plays.length]);
+  if (!songs) return problem ? <button type="button" className={styles.plain} onClick={() => void load()}>Couldn’t load this board. Try again</button> : <p>Loading…</p>;
+  return <><Board songs={songs} plays={plays} hundredth={hundredth} /><CloseToBingo score={scoreBoard(songs, plays)} name={name} /></>;
+}
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    void join({ nickname: form.get('nickname'), email: form.get('email') });
-  }
-
-  const lateNote = late && <p>The show has started, but you can still play. You’ll get a random board, and songs already played count. You can change songs between sets and before the encore.</p>;
-  if (!asNew) {
-    return (
-      <div className={styles.panel}>
-        <h2>Welcome back, {returning}!</h2>
-        {lateNote}
-        {error && <p role="alert" className={styles.error}>{error}</p>}
-        <button type="button" disabled={busy} onClick={() => void join({ returning: true })}>{busy ? 'Making your board…' : 'Get tonight’s board'}</button>
-        <button type="button" className={styles.plain} disabled={busy} onClick={() => setAsNew(true)}>Use a different name</button>
-      </div>
-    );
-  }
-
+function PlayerRow({ player, you, over, plays, hundredth }: { player: Standing; you: boolean; over: boolean; plays: number[]; hundredth: boolean }) {
+  const [open, setOpen] = useState(false);
+  const bingo = bingoFor(player.name);
   return (
-    <form className={styles.panel} onSubmit={submit}>
-      <h2>Get your board</h2>
-      {lateNote}
-      <label>Nickname<input name="nickname" required minLength={2} maxLength={20} autoComplete="nickname" /></label>
-      <label>Email<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
-      <p className={styles.note}>Other players see your nickname and board. Your email stays private and is only for getting back into your board.</p>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
-      <button type="submit" disabled={busy}>{busy ? 'Making your board…' : 'Play'}</button>
-    </form>
+    <li>
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary>
+          <span className={styles.name}>{player.name}{you && ' (you)'}{player.late && <small> joined late</small>}</span>
+          <span className={styles.detail}>{player.bingos ? bingo : `${player.toGo} ${over ? `short of ${bingo}` : `to fastest ${bingo.toLowerCase()}`}`}</span>
+          <strong>{player.points.toLocaleString('en-US')}</strong>
+        </summary>
+        {open && <OtherBoard id={player.id} name={player.name} plays={plays} hundredth={hundredth} />}
+      </details>
+    </li>
   );
 }
 
@@ -194,37 +180,51 @@ function SongPicker({ current, taken, played, onChoose, onClose }: {
   );
 }
 
-export function Game({ initial, returning }: { initial: GameState | null; returning: string | null }) {
+export function Game({ initial, initialMe }: { initial: Live | null; initialMe: Me }) {
   const [state, setState] = useState(initial);
+  const [me, setMe] = useState(initialMe);
   const [offset, setOffset] = useState(0);
   const [clock, setClock] = useState<number | null>(null);
   const [online, setOnline] = useState(true);
   const [picking, setPicking] = useState<number | null>(null);
   const [message, setMessage] = useState('');
+  const [joining, setJoining] = useState(false);
   // Song changes the server has not confirmed yet, by square.
   const [pending, setPending] = useState<Record<number, number>>({});
   const version = useRef(initial?.version ?? 0);
+  const show = useRef(initial?.game.date);
   const sending = useRef(false);
 
-  const accept = useCallback((next: GameState | null) => {
+  // Shared answers can be a few seconds old, so only direct ones set the clock.
+  const acceptMe = useCallback((next: Me | null) => {
     setOnline(true);
-    if (!next || next.version < version.current) return;
-    version.current = next.version;
-    // Regular checks are shared by everyone, so only direct answers know the player and the exact time.
-    if (next.me) setOffset(next.now - Date.now());
-    setState((last) => ({ ...next, me: next.me ?? last?.me ?? null }));
+    if (!next) return;
+    setOffset(next.now - Date.now());
+    setMe(next);
   }, []);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (fresh = false) => {
     try {
-      accept(await send<GameState>(`/api/game?v=${version.current}`));
+      const next = await send<Live>(`/api/live?v=${fresh ? `new-${Date.now()}` : version.current}`);
+      setOnline(true);
+      if (!next || (next.version < version.current && next.game.date === show.current)) return;
+      const newShow = next.game.date !== show.current;
+      version.current = next.version;
+      show.current = next.game.date;
+      setState(next);
+      if (newShow) acceptMe(await send<Me>('/api/me'));
     } catch (problem) {
       if (problem instanceof RequestError && !problem.answered) setOnline(false);
     }
-  }, [accept]);
+  }, [acceptMe]);
+
+  const reload = useCallback(async () => {
+    acceptMe(await send<Me>('/api/me'));
+    await refresh(true);
+  }, [acceptMe, refresh]);
 
   useEffect(() => {
-    if (initial) setOffset(initial.now - Date.now());
+    setOffset(initialMe.now - Date.now());
     setClock(Date.now());
     const tick = setInterval(() => setClock(Date.now()), 1000);
     const poll = setInterval(() => { if (!document.hidden) void refresh(); }, pollMs);
@@ -237,7 +237,7 @@ export function Game({ initial, returning }: { initial: GameState | null; return
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('online', wake);
     };
-  }, [initial, refresh]);
+  }, [initialMe, refresh]);
 
   // Send one waiting change at a time, and keep retrying while the connection is down.
   useEffect(() => {
@@ -253,7 +253,7 @@ export function Game({ initial, returning }: { initial: GameState | null; return
     sending.current = true;
     void (async () => {
       try {
-        accept(await send<GameState>('/api/game/square', { position, songId }));
+        acceptMe(await send<Me>('/api/game/square', { position, songId }));
         sending.current = false;
         settle();
       } catch (problem) {
@@ -267,13 +267,9 @@ export function Game({ initial, returning }: { initial: GameState | null; return
         }
       }
     })();
-  }, [pending, accept]);
+  }, [pending, acceptMe]);
 
   const plays = useMemo(() => state?.plays.map((play) => play.id) ?? [], [state]);
-  const standings = useMemo(() => (state?.players ?? [])
-    .map((player) => ({ ...player, score: scoreBoard(player.songs, plays) }))
-    .sort((a, b) => b.score.points - a.score.points || a.score.toGo - b.score.toGo || a.name.localeCompare(b.name)), [state, plays]);
-
   if (!state) return <main className={styles.shell}><h1>phish.bingo</h1><p>The next game isn’t open yet. Check back soon.</p></main>;
 
   const { game } = state;
@@ -281,10 +277,12 @@ export function Game({ initial, returning }: { initial: GameState | null; return
   const hundredth = game.date === '2027-01-02';
   const now = clock === null ? null : clock + offset;
   const locked = (now ?? state.now) >= game.lockAt;
-  const me = standings.find((player) => player.id === state.me);
-  const mySongs = me?.songs.map((id, index) => pending[songPositions[index]] ?? id) ?? [];
-  const firstAt = Math.min(...standings.map((player) => player.score.bingoAt ?? Infinity));
-  const firstBingo = standings.filter((player) => player.score.bingoAt === firstAt);
+  const player = me.player;
+  const bingo = bingoFor(player?.name);
+  const mySongs = player?.songs.map((id, index) => pending[songPositions[index]] ?? id) ?? [];
+  const score = scoreBoard(mySongs, plays);
+  const rank = 1 + Object.entries(state.scores).reduce((ahead, [points, count]) => ahead + (Number(points) > score.points ? count : 0), 0);
+  const listed = state.top.some((other) => other.id === player?.id);
   const unsaved = Object.keys(pending).length;
   const open = canChange(game.lockAt, game.set, now ?? state.now);
   const changes = locked ? changeMessage(game.set) : '';
@@ -292,7 +290,7 @@ export function Game({ initial, returning }: { initial: GameState | null; return
   return (
     <main className={styles.shell}>
       <header>
-        <h1>phish.bingo</h1>
+        <h1>phish.bingo <small className={styles.beta}>beta</small></h1>
         {hundredth && <HundredthNight />}
         <nav className={styles.shows} aria-label="Shows">
           <Link href="/past">← Last show</Link>
@@ -309,61 +307,74 @@ export function Game({ initial, returning }: { initial: GameState | null; return
       </section>
       {!online && <p role="status" className={styles.offline}>No connection. Showing the last update, and still trying.</p>}
 
-      {!me && !over && <Join late={locked} returning={returning} onJoined={accept} />}
+      {me.status !== 'in' && (!over || me.status === 'needs-name') && (
+        <Login needsName={me.status === 'needs-name'} onDone={reload}
+          intro={locked ? <p>The show has started, but you can still play. You’ll get a random board, and songs already played count. You can change songs between sets and before the encore.</p>
+            : <p>Get a board of 24 songs, change any you like, and watch it fill in live.</p>} />
+      )}
+      {me.status === 'in' && !player && !over && (
+        <div className={styles.panel}>
+          <h2>Welcome back, {me.username}!</h2>
+          {message && <p role="alert" className={styles.error}>{message}</p>}
+          <button type="button" disabled={joining} onClick={() => void (async () => {
+            setJoining(true);
+            setMessage('');
+            try { acceptMe(await send<Me>('/api/me', {})); await refresh(true); } catch (problem) { setMessage((problem as Error).message); }
+            setJoining(false);
+          })()}>{joining ? 'Making your board…' : 'Get tonight’s board'}</button>
+        </div>
+      )}
 
-      {me && (
+      {player && (
         <section aria-labelledby="my-board">
           <div className={styles.boardHead}>
-            <h2 id="my-board">{me.name}</h2>
-            <p><strong>{me.score.points.toLocaleString('en-US')}</strong> points</p>
+            <h2 id="my-board">{player.name}</h2>
+            <p><strong>{score.points.toLocaleString('en-US')}</strong> points</p>
           </div>
           {changes && <p className={open ? styles.open : styles.locked}>{changes}</p>}
           <Board songs={mySongs} plays={plays} hundredth={hundredth} onPick={open ? setPicking : undefined} />
           <p aria-live="polite">
             {unsaved ? `Saving ${plural(unsaved, 'change')}…`
               : !locked ? 'Tap any song to change it.'
-                : me.score.bingos ? `Bingo! ${plural(me.score.hits, 'song')}, ${plural(me.score.bingos, 'line')}.`
-                  : `${plural(me.score.hits, 'song')}. ${me.score.toGo} ${over ? 'short of Bingo' : 'to fastest bingo'}.`}
+                : score.bingos ? `${bingo}! ${plural(score.hits, 'song')}, ${plural(score.bingos, 'line')}.`
+                  : `${plural(score.hits, 'song')}. ${score.toGo} ${over ? `short of ${bingo}` : `to fastest ${bingo.toLowerCase()}`}.`}
           </p>
-          <CloseToBingo score={me.score} />
+          <CloseToBingo score={score} name={player.name} />
           <MarkedSongs songs={mySongs} />
           {message && <p role="alert" className={styles.error}>{message}</p>}
         </section>
       )}
 
       <section aria-labelledby="scores">
-        <div className={styles.scoresHead}><h2 id="scores">Scores</h2><ScoringInfo /></div>
-        {over && firstAt === Infinity && standings.length > 0 && <p>No Bingos</p>}
-        {firstBingo.length > 0 && firstAt !== Infinity && <p>First Bingo: <strong>{firstBingo.map((p) => p.name).join(', ')}</strong></p>}
-        {!standings.length && <p>No players yet. Be the first.</p>}
+        <div className={styles.scoresHead}><h2 id="scores">Scores</h2><ScoringInfo bingo={bingoFor(me.username)} /></div>
+        {over && !state.firstBingo.length && state.total > 0 && <p>No Bingos</p>}
+        {state.firstBingo.length > 0 && <p>First {firstBingoFor(state.firstBingo)}: <strong>{state.firstBingo.join(', ')}</strong></p>}
+        {!state.total && <p>No players yet. Be the first.</p>}
+        {state.total > state.top.length && <p>Top {state.top.length} of {state.total.toLocaleString('en-US')} players</p>}
         <ol className={styles.scores}>
-          {standings.map((player) => (
-            <li key={player.id}>
-              <details>
-                <summary>
-                  <span className={styles.name}>{player.name}{player.id === state.me && ' (you)'}{player.late && <small> joined late</small>}</span>
-                  <span className={styles.detail}>{player.score.bingos ? 'Bingo' : `${player.score.toGo} ${over ? 'short of Bingo' : 'to fastest bingo'}`}</span>
-                  <strong>{player.score.points.toLocaleString('en-US')}</strong>
-                </summary>
-                <Board songs={player.songs} plays={plays} hundredth={hundredth} />
-                <CloseToBingo score={player.score} />
-              </details>
+          {state.top.map((other) => <PlayerRow key={other.id} player={other} you={other.id === player?.id} over={over} plays={plays} hundredth={hundredth} />)}
+          {player && !listed && (
+            <li className={styles.missed}>
+              <span className={styles.name}>{player.name} (you)<small> {rank.toLocaleString('en-US')} of {Math.max(rank, state.total).toLocaleString('en-US')}</small></span>
+              <span className={styles.detail}>{score.bingos ? bingo : `${score.toGo} ${over ? `short of ${bingo}` : `to fastest ${bingo.toLowerCase()}`}`}</span>
+              <strong>{score.points.toLocaleString('en-US')}</strong>
             </li>
-          ))}
+          )}
         </ol>
       </section>
 
       <section aria-labelledby="setlist">
         <h2 id="setlist">Songs played</h2>
         {!plays.length && <p>Nothing yet.</p>}
-        <Setlist plays={state.plays} players={state.players} />
+        <Setlist plays={state.plays} />
       </section>
 
       <footer className={styles.note}>
         Unofficial fan project. Not affiliated with or endorsed by Phish. Song data from <a href="https://phish.net/">Phish.net</a>. <a href="mailto:info@phish.bingo">info@phish.bingo</a>
+        {me.status !== 'out' && <> <button type="button" className={styles.link} onClick={() => void send('/api/login/logout', {}).then(reload).catch((problem) => setMessage((problem as Error).message))}>Log out{me.username && ` ${me.username}`}</button></>}
       </footer>
 
-      {picking !== null && me && open && (
+      {picking !== null && player && open && (
         <SongPicker current={mySongs[songPositions.indexOf(picking)]} taken={new Set(mySongs)} played={new Set(plays)}
           onChoose={(id) => { setMessage(''); setPending((all) => ({ ...all, [picking]: id })); }} onClose={() => setPicking(null)} />
       )}

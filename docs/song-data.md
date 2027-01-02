@@ -43,8 +43,8 @@ Examples so far:
 
 Some songs are strongly linked:
 
-- **ASSOC-1** Mike's Song is almost always followed by Weekapaugh Groove.
-- **ASSOC-2** Tweezer is linked to Tweezer Reprise, but the reprise is more likely to come at a later show than Weekapaugh Groove is.
+- **ASSOC-1** Mike's Song is almost always followed by Weekapaug Groove.
+- **ASSOC-2** Tweezer is linked to Tweezer Reprise, but the reprise is more likely to come at a later show than Weekapaug Groove is.
 - **ASSOC-3** Teams decide how associated songs may be used on a board. See [game-rules.md](game-rules.md), RULE-6.
 - **ASSOC-4** Axilla and Axilla (Part II) are two versions of one song and are unlikely to be played at the same show. Teams decide whether they count as the same song or as different songs. See [game-rules.md](game-rules.md), RULE-10.
 - **ASSOC-5** The Curtain and The Curtain With are two versions of one song and would never both be played at the same show. The same team choice applies (RULE-10).
@@ -56,7 +56,7 @@ The platform builds its own engine from Phish.net data and some basic rules. It 
 - **LIKE-1** Likelihood is stored per song, per show.
 - **LIKE-2** Likelihoods are locked for the length of a show and recalculated after it ends.
 - **LIKE-3** Past likelihoods are kept, so the engine's predictions can be compared with what was played.
-- **LIKE-4** The platform flags songs that would be a bust-out: not played in a long time, and unexpected. How this is evaluated is to be determined.
+- **LIKE-4** The platform flags songs that would be a bust-out: not played in a long time, and unexpected. In the alpha, a song counts as a bust-out at 75 or more shows since it was last played.
 
 ### Starting rules
 

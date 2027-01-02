@@ -1,6 +1,7 @@
 // Writes src/data/songs.json from Phish.net. Run after each show: npm run songs
 // Weight is how often a song was played in the last 40 shows. Songs from the last show, or from
 // earlier in the same run at that venue, are marked as unlikely and left off starting boards.
+// Two versions of one song share that mark: if either was played, both are unlikely.
 // A song not played in 75 or more shows is marked as a bust-out.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -35,9 +36,16 @@ for (const show of recent.slice(1)) {
   run.push(show);
 }
 const monthDay = (date) => date.slice(5).split('-').map(Number).join('/');
+// Axilla and Axilla (Part II), The Curtain and The Curtain With. Glide and Glide II, and Tweezer
+// and Tweezer Reprise, are different songs, so they are not here.
+const versions = [[37, 38], [575, 576]];
 function marks(song) {
-  const show = run.find(({ ids }) => ids.has(song.songid));
-  if (show) return { weight: 0, unlikely: `Played ${show === run[0] ? 'last show' : 'this run'} (${monthDay(show.date)})` };
+  const other = versions.find((pair) => pair.includes(song.songid))?.find((id) => id !== song.songid);
+  const show = run.find(({ ids }) => ids.has(song.songid) || ids.has(other));
+  if (show) {
+    const as = show.ids.has(song.songid) ? '' : ` as ${songs.find(({ songid }) => songid === other).song.trim()}`;
+    return { weight: 0, unlikely: `Played ${show === run[0] ? 'last show' : 'this run'} (${monthDay(show.date)})${as}` };
+  }
   const weight = recent.filter(({ ids }) => ids.has(song.songid)).length;
   const bustout = Number(song.times_played) > 0 && Number(song.gap) >= 75;
   return { weight, ...(bustout && { bustout: `Bust-out: ${song.gap} shows since ${song.last_played.slice(0, 4)}` }) };

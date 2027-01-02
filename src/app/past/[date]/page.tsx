@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { imageBoardShow, pastShows } from '../../../data/shows';
+import { pastShows } from '../../../data/shows';
 import { formatDate } from '../../../game/client';
-import { myNames } from '../../../server/game';
+import { currentAccount } from '../../../server/session';
 import { PastShowPage } from '../past-show';
 
 export const dynamic = 'force-dynamic';
@@ -18,10 +18,11 @@ export default async function Page({ params }: Props) {
   const index = pastShows.findIndex((show) => show.date === date);
   if (index < 0) notFound();
 
-  const { byDate, latest } = await myNames();
-  const imageBoardName = imageBoardShow.players.find((player) => player.name.toLowerCase() === latest?.toLowerCase())?.name;
+  // Usernames are permanent, so the name alone says which results are yours.
+  const name = (await currentAccount())?.username ?? null;
+  const show = pastShows[index];
   return (
-    <PastShowPage show={pastShows[index]} previous={pastShows[index - 1]?.date} next={pastShows[index + 1]?.date}
-      mine={date === imageBoardShow.date ? imageBoardName : byDate[date]} latest={latest} />
+    <PastShowPage show={show} previous={pastShows[index - 1]?.date} next={pastShows[index + 1]?.date}
+      mine={show.players.find((player) => player.name.toLowerCase() === name?.toLowerCase())?.name} latest={name} />
   );
 }

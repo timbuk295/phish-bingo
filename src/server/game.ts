@@ -1,53 +1,94 @@
 import 'server-only';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
+import type { Game } from '@prisma/client';
 import { cookies } from 'next/headers';
 import songData from '../data/songs.json';
-import type { GameState, Song } from '../game/types';
+import { scoreBoard } from '../game/scoring';
+import type { Live, Me, Song, Standing } from '../game/types';
 import { prisma } from './prisma';
+import { currentSession, hash } from './session';
 
 export const songs = songData as Song[];
 export const songById = new Map(songs.map((song) => [song.id, song]));
-
-const playerCookie = 'pb_player';
-const hostCookie = 'pb_host';
-const cookieOptions = {
-  httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', path: '/',
-} as const;
-const hash = (value: string) => createHash('sha256').update(value).digest('hex');
+const listed = 25;
 
 export const currentGame = () => prisma.game.findFirst({ orderBy: { showDate: 'desc' } });
+export const bump = { version: { increment: 1 } } as const;
+export const fail = (error: string, status = 400) => Response.json({ error }, { status });
 
-export async function currentPlayer(gameId: string) {
-  const token = (await cookies()).get(playerCookie)?.value;
-  return token ? prisma.player.findFirst({ where: { gameId, tokenHash: hash(token) } }) : null;
+// Scoring everyone takes the most work, so each server keeps its last result until something changes.
+// Requests that arrive meanwhile wait for the same answer.
+let saved: { gameId: string; version: number; live: Promise<Live> } | null = null;
+
+export async function loadLive(): Promise<Live | null> {
+  const current = await currentGame();
+  if (!current) return null;
+  if (saved?.gameId !== current.id || saved.version !== current.version) {
+    const entry = { gameId: current.id, version: current.version, live: score(current) };
+    entry.live.catch(() => { if (saved === entry) saved = null; });
+    saved = entry;
+  }
+  return { ...await saved.live, now: Date.now() };
 }
 
-// Someone who played an earlier show on this phone.
-export async function returningPlayer() {
-  const token = (await cookies()).get(playerCookie)?.value;
-  return token ? prisma.player.findFirst({ where: { tokenHash: hash(token) }, orderBy: { createdAt: 'desc' } }) : null;
-}
+async function score(current: Game): Promise<Live> {
+  const [plays, players] = await Promise.all([
+    prisma.play.findMany({ where: { gameId: current.id }, orderBy: { id: 'asc' } }),
+    prisma.player.findMany({
+      where: { gameId: current.id }, orderBy: { createdAt: 'asc' },
+      select: { id: true, nickname: true, createdAt: true, squares: { orderBy: { position: 'asc' }, select: { songId: true } } },
+    }),
+  ]);
+  const order = plays.map((play) => play.songId);
+  const had = new Map<number, number>();
+  const scores: Record<string, number> = {};
+  let firstAt = Infinity;
+  let firstBingo: string[] = [];
+  const standings = players.map((player): Standing => {
+    const board = player.squares.map((square) => square.songId);
+    for (const id of board) had.set(id, (had.get(id) ?? 0) + 1);
+    const { points, hits, bingos, toGo, bingoAt } = scoreBoard(board, order);
+    scores[points] = (scores[points] ?? 0) + 1;
+    if (bingoAt !== null && bingoAt < firstAt) [firstAt, firstBingo] = [bingoAt, []];
+    if (bingoAt !== null && bingoAt === firstAt) firstBingo.push(player.nickname);
+    return { id: player.id, name: player.nickname, late: player.createdAt > current.lockAt, points, hits, bingos, toGo };
+  }).sort((a, b) => b.points - a.points || a.toGo - b.toGo || a.name.localeCompare(b.name));
 
-// The names this phone has played under, by show date, and the most recent one.
-export async function myNames(): Promise<{ byDate: Record<string, string>; latest: string | null }> {
-  const token = (await cookies()).get(playerCookie)?.value;
-  if (!token) return { byDate: {}, latest: null };
-  const players = await prisma.player.findMany({ where: { tokenHash: hash(token) }, orderBy: { createdAt: 'desc' }, select: { nickname: true, game: { select: { showDate: true } } } });
   return {
-    byDate: Object.fromEntries(players.map((player) => [player.game.showDate, player.nickname])),
-    latest: players[0]?.nickname ?? null,
+    version: current.version,
+    now: Date.now(),
+    game: {
+      date: current.showDate, venue: current.venue, city: current.city, lockAt: current.lockAt.getTime(),
+      set: current.setLabel, setStartedAt: current.setStartedAt?.getTime() ?? null,
+    },
+    plays: plays.map((play) => ({ id: play.songId, set: play.setLabel, players: had.get(play.songId) ?? 0 })),
+    top: standings.slice(0, listed),
+    total: standings.length,
+    firstBingo: firstBingo.slice(0, 20),
+    scores,
   };
 }
 
-export async function issuePlayerToken() {
-  const known = await returningPlayer() && (await cookies()).get(playerCookie)?.value;
-  const token = known || randomBytes(32).toString('base64url');
+export async function loadMe(): Promise<Me> {
+  const session = await currentSession();
+  if (!session || session.account?.blocked) return { now: Date.now(), status: 'out', username: null, player: null };
+  if (!session.account) return { now: Date.now(), status: 'needs-name', username: null, player: null };
+  const game = await currentGame();
+  const player = game && await prisma.player.findUnique({
+    where: { gameId_accountId: { gameId: game.id, accountId: session.account.id } },
+    include: { squares: { orderBy: { position: 'asc' } } },
+  });
   return {
-    tokenHash: hash(token),
-    save: async () => (await cookies()).set(playerCookie, token, { ...cookieOptions, maxAge: 60 * 60 * 24 * 90 }),
+    now: Date.now(),
+    status: 'in',
+    username: session.account.username,
+    player: player && {
+      id: player.id, name: player.nickname, late: player.createdAt > game.lockAt, songs: player.squares.map((square) => square.songId),
+    },
   };
 }
 
+const hostCookie = 'pb_host';
 const hostKey = () => process.env.HOST_KEY?.trim() || null;
 const same = (a: string, b: string) => timingSafeEqual(Buffer.from(hash(a)), Buffer.from(hash(b)));
 
@@ -60,31 +101,8 @@ export async function isHost() {
 export async function signInHost(attempt: string) {
   const key = hostKey();
   if (!key || !same(attempt, key)) return false;
-  (await cookies()).set(hostCookie, hash(`host:${key}`), { ...cookieOptions, sameSite: 'strict', maxAge: 60 * 60 * 24 * 7 });
+  (await cookies()).set(hostCookie, hash(`host:${key}`), {
+    httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 24 * 7,
+  });
   return true;
 }
-
-// Emails are never part of this.
-export async function loadState(me: string | null): Promise<GameState | null> {
-  const game = await prisma.game.findFirst({
-    orderBy: { showDate: 'desc' },
-    include: {
-      plays: { orderBy: { id: 'asc' } },
-      players: { orderBy: { createdAt: 'asc' }, select: { id: true, nickname: true, createdAt: true, squares: { orderBy: { position: 'asc' } } } },
-    },
-  });
-  if (!game) return null;
-  return {
-    version: game.version,
-    now: Date.now(),
-    game: {
-      date: game.showDate, venue: game.venue, city: game.city, lockAt: game.lockAt.getTime(),
-      set: game.setLabel, setStartedAt: game.setStartedAt?.getTime() ?? null,
-    },
-    plays: game.plays.map((play) => ({ id: play.songId, set: play.setLabel })),
-    players: game.players.map((p) => ({ id: p.id, name: p.nickname, late: p.createdAt > game.lockAt, songs: p.squares.map((s) => s.songId) })),
-    me,
-  };
-}
-
-export const fail = (error: string, status = 400) => Response.json({ error }, { status });

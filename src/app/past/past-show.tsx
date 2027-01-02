@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { formatDate } from '../../game/client';
+import { bingoFor, firstBingoFor, formatDate } from '../../game/client';
 import { scoreBoard } from '../../game/scoring';
 import type { PastShow } from '../../game/types';
 import { Board } from '../game';
@@ -12,6 +12,7 @@ export function PastShowPage({ show, previous, next, mine, latest }: {
   show: PastShow; previous?: string; next?: string; mine?: string; latest: string | null;
 }) {
   const plays = show.plays.map((play) => play.id);
+  const namesFor = (id: number) => show.players.filter((player) => player.songs.includes(id)).map((player) => player.name);
   const marksOf = (id: number) => show.marks[id];
   const standings = show.players.map((player) => ({ ...player, score: scoreBoard(player.songs, plays, marksOf) }))
     .sort((a, b) => b.score.points - a.score.points || a.score.toGo - b.score.toGo || a.name.localeCompare(b.name));
@@ -34,7 +35,7 @@ export function PastShowPage({ show, previous, next, mine, latest }: {
       <section aria-label="Results">
       {standings.length > 0 ? (
         <p>Most points: <strong>{winners.map((player) => player.name).join(', ')}</strong><br />
-          {first.length ? <>First Bingo: <strong>{first.map((player) => player.name).join(', ')}</strong></> : 'No Bingos'}</p>
+          {first.length ? <>First {firstBingoFor(first.map((player) => player.name))}: <strong>{first.map((player) => player.name).join(', ')}</strong></> : 'No Bingos'}</p>
       ) : <p>No players. No Bingos.</p>}
       <ol className={styles.scores}>
         {standings.map((player) => (
@@ -42,7 +43,7 @@ export function PastShowPage({ show, previous, next, mine, latest }: {
             <details>
               <summary>
                 <span className={styles.name}>{player.name}{player.name === mine && ' (you)'}{player.late && <small> joined late</small>}</span>
-                <span className={styles.detail}>{player.score.bingos ? 'Bingo' : `${player.score.toGo} short of Bingo`}</span>
+                <span className={styles.detail}>{player.score.bingos ? bingoFor(player.name) : `${player.score.toGo} short of ${bingoFor(player.name)}`}</span>
                 <strong>{player.score.points.toLocaleString('en-US')}</strong>
               </summary>
               <Board songs={player.songs} plays={plays} marksOf={marksOf} />
@@ -57,10 +58,10 @@ export function PastShowPage({ show, previous, next, mine, latest }: {
           </li>
         )}
       </ol>
-      <details className={styles.setlistToggle}>
-        <summary>Setlist ({plays.length} songs)</summary>
-        <Setlist plays={show.plays} players={show.players} />
-      </details>
+      </section>
+      <section aria-labelledby="setlist">
+        <h2 id="setlist">Setlist</h2>
+        <Setlist plays={show.plays.map((play) => ({ ...play, players: namesFor(play.id).length }))} namesFor={namesFor} />
       </section>
       <footer className={styles.note}>Unofficial fan project. Not affiliated with or endorsed by Phish. Song data from <a href="https://phish.net/">Phish.net</a>.</footer>
     </main>

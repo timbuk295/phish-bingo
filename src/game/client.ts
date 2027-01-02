@@ -1,9 +1,14 @@
 import songData from '../data/songs.json';
-import type { GameState, Song } from './types';
+import type { Song } from './types';
 
 export const songs = songData as Song[];
 export const songById = new Map(songs.map((song) => [song.id, song]));
 export const titleOf = (id: number) => songById.get(id)?.title ?? `Song #${id}`;
+
+// Dr. Dringus gets Bringos.
+export const bingoFor = (name?: string | null) => name?.toLowerCase() === 'dr. dringus' ? 'Bringo' : 'Bingo';
+// A tie with anyone else is still a Bingo.
+export const firstBingoFor = (names: string[]) => names.length === 1 ? bingoFor(names[0]) : 'Bingo';
 
 const plain = (text: string) => text.toLowerCase().replace(/[^a-z0-9 ]/g, '');
 
@@ -52,5 +57,3 @@ export function formatDuration(ms: number) {
 export const formatDate = (date: string) => new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
 }).format(new Date(date));
-
-export type { GameState, Song };

@@ -1,12 +1,18 @@
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { currentGame, fail, isHost, loadState, songById } from '../../../../server/game';
-import { prisma } from '../../../../server/prisma';
 import { setForSong, stages } from '../../../../game/sets';
+import { username, usernameKey } from '../../../../game/username';
+import { bump, currentGame, fail, isHost, songById } from '../../../../server/game';
+import { loadStatus } from '../../../../server/host';
+import { prisma } from '../../../../server/prisma';
 
 const input = z.discriminatedUnion('type', [
   z.object({ type: z.literal('play'), songId: z.number().int().refine((id) => songById.has(id)) }),
   z.object({ type: z.literal('undo'), songId: z.number().int() }),
   z.object({ type: z.literal('set'), label: z.enum(stages) }),
+  z.object({ type: z.literal('auto'), on: z.boolean() }),
+  z.object({ type: z.literal('rename'), playerId: z.string(), username }),
+  z.object({ type: z.literal('remove'), playerId: z.string() }),
 ]);
 
 export async function POST(request: Request) {
@@ -18,16 +24,38 @@ export async function POST(request: Request) {
 
   const action = parsed.data;
   const gameId = game.id;
-  await prisma.$transaction(async (tx) => {
-    if (action.type === 'play') {
-      await tx.play.createMany({ data: [{ gameId, songId: action.songId, setLabel: setForSong(game.setLabel) }], skipDuplicates: true });
-    } else if (action.type === 'undo') {
-      await tx.play.deleteMany({ where: { gameId, songId: action.songId } });
-    }
-    await tx.game.update({
-      where: { id: gameId },
-      data: { version: { increment: 1 }, ...(action.type === 'set' && { setLabel: action.label, setStartedAt: new Date() }) },
+  try {
+    await prisma.$transaction(async (tx) => {
+      const { ignoredSongIds } = await tx.game.update({ where: { id: gameId }, data: bump });
+      if (action.type === 'play') {
+        await tx.play.createMany({
+          data: [{ gameId, songId: action.songId, setLabel: setForSong(game.setLabel), ...(game.feedSongIds.includes(action.songId) && { listedAt: new Date() }) }],
+          skipDuplicates: true,
+        });
+        await tx.game.update({ where: { id: gameId }, data: { ignoredSongIds: ignoredSongIds.filter((id) => id !== action.songId) } });
+      } else if (action.type === 'undo') {
+        await tx.play.deleteMany({ where: { gameId, songId: action.songId } });
+        await tx.game.update({ where: { id: gameId }, data: { ignoredSongIds: [...new Set([...ignoredSongIds, action.songId])] } });
+      } else if (action.type === 'set') {
+        await tx.game.update({ where: { id: gameId }, data: { setLabel: action.label, setStartedAt: new Date() } });
+      } else if (action.type === 'auto') {
+        await tx.game.update({ where: { id: gameId }, data: { autoSongs: action.on } });
+      } else {
+        const player = await tx.player.findUniqueOrThrow({ where: { id: action.playerId, gameId } });
+        if (action.type === 'rename') {
+          const names = { nickname: action.username, nicknameKey: usernameKey(action.username) };
+          await tx.player.update({ where: { id: player.id }, data: names });
+          if (player.accountId) await tx.account.update({ where: { id: player.accountId }, data: { username: names.nickname, usernameKey: names.nicknameKey } });
+        } else {
+          if (player.accountId) await tx.account.update({ where: { id: player.accountId }, data: { blocked: true } });
+          await tx.player.delete({ where: { id: player.id } });
+        }
+      }
     });
-  });
-  return Response.json(await loadState(null));
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return fail('That username is taken.', 409);
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') return fail('That player is no longer in the game.', 404);
+    throw error;
+  }
+  return Response.json(await loadStatus());
 }

@@ -50,15 +50,21 @@ model BingoSquare {
 }
 
 model Game {
-  id           String    @id @default(cuid())
-  showId       String    @unique
-  showDate     String
-  venue        String
-  city         String
-  lockAt       DateTime  @db.Timestamptz(3)
-  setLabel     String?
-  setStartedAt DateTime? @db.Timestamptz(3)
-  version      Int       @default(1)
+  id             String    @id @default(cuid())
+  showId         String    @unique
+  showDate       String
+  venue          String
+  city           String
+  lockAt         DateTime  @db.Timestamptz(3)
+  setLabel       String?
+  setStartedAt   DateTime? @db.Timestamptz(3)
+  version        Int       @default(1)
+  // Songs the host removed, so automatic updates do not add them back.
+  ignoredSongIds Int[]     @default([])
+  autoSongs      Boolean   @default(true)
+  feedCheckedAt  DateTime? @db.Timestamptz(3)
+  feedError      String?
+  feedSongIds    Int[]     @default([])
 
   players Player[]
   plays   Play[]
@@ -71,16 +77,20 @@ model Player {
   gameId      String
   nickname    String
   nicknameKey String
-  email       String
-  tokenHash   String
+  // Kept from the alpha. Accounts hold these now.
+  email       String?
+  tokenHash   String?
+  accountId   String?
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
 
   game    Game           @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  account Account?       @relation(fields: [accountId], references: [id], onDelete: Cascade)
   squares PlayerSquare[]
   changes BoardChange[]
 
   @@unique([gameId, nicknameKey])
   @@unique([gameId, tokenHash])
+  @@unique([gameId, accountId])
   @@index([tokenHash])
   @@map("players")
 }
@@ -113,14 +123,57 @@ model BoardChange {
 }
 
 model Play {
-  id        Int      @id @default(autoincrement())
+  id        Int       @id @default(autoincrement())
   gameId    String
   songId    Int
   setLabel  String?
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  // 'host' or 'auto'.
+  source    String    @default("host")
+  // When Phish.net first listed it.
+  listedAt  DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
 
   game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
 
   @@unique([gameId, songId])
   @@map("plays")
+}
+
+model Account {
+  id          String   @id @default(cuid())
+  // Empty for a reserved username that nobody has claimed yet.
+  email       String?  @unique
+  username    String
+  usernameKey String   @unique
+  blocked     Boolean  @default(false)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  sessions Session[]
+  players  Player[]
+
+  @@map("accounts")
+}
+
+model Session {
+  tokenHash String   @id
+  // Set once the email is verified but no username is chosen yet.
+  email     String
+  accountId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  account Account? @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+  @@map("sessions")
+}
+
+model LoginCode {
+  email     String   @id
+  codeHash  String
+  attempts  Int      @default(0)
+  ipHash    String?
+  expiresAt DateTime @db.Timestamptz(3)
+  sentAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@map("login_codes")
 }

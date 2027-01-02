@@ -33,6 +33,7 @@ A player sees:
 - **PICK-3** Choosing an extremely unlikely song shows a warning, such as a red exclamation mark or yellow triangle, along with the reason. Examples: "Played last show", "Not played since 1985".
 - **PICK-4** The warning does not block the choice.
 - **PICK-5** A cover that is not in the library can be written in with its title and artist. The team votes to accept it.
+- **PICK-6** Players can choose from a list of bust-outs, without having to search for one by name.
 
 ## Viewing the board
 
@@ -54,11 +55,10 @@ A player sees:
 
 ## Accounts and privacy
 
-- **ACCT-1** Each player has their own login, using an email address and a simple password.
+- **ACCT-1** Each player logs in with their email address and a one-time code. There are no passwords. See [beta.md](beta.md).
 - **ACCT-2** Each player has a username. Other players see only the username, never the email address.
-- **ACCT-3** Usernames are unique. **(Inferred)**
+- **ACCT-3** Usernames are unique, and each belongs permanently to one email address.
 - **ACCT-4** Two-factor authentication is not needed for now.
-- **ACCT-5** Passwords are stored only as secure hashes, even though password rules are simple. **(Proposed)**
 
 ## Connectivity
 
